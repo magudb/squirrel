@@ -63,6 +63,8 @@ export type FlushReason =
   | 'locked'
   | 'no-target'
   | 'nothing-new'
+  /** Links were buffered but none had a matching section in the target. */
+  | 'unroutable'
   | 'error';
 
 export interface FlushResult {

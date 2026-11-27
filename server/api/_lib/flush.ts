@@ -220,6 +220,21 @@ async function flushClaimed(flushId: string): Promise<FlushResult> {
     if (folded === null) throw new Error('flush produced no change set');
 
     await settleClaim(flushId, folded);
+
+    // Links waiting, and not one of them placeable: the draft is missing the
+    // sections they need. Reporting that as a success ("nothing-new") is how
+    // 55 links once sat in the buffer for three weeks with a clean badge. A
+    // partially routable batch still succeeds; its leftovers fail the next one.
+    if (commitSha === null && folded.unroutableIds.length > 0) {
+      return record(
+        result(flushId, false, 'unroutable', {
+          ...counts(folded),
+          targetPath: target.path,
+          error: unroutableError(target.path, claimed, folded.unroutableIds),
+        }),
+      );
+    }
+
     return record(
       result(flushId, true, commitSha === null ? 'nothing-new' : 'ok', {
         ...counts(folded),
@@ -249,6 +264,25 @@ async function flushClaimed(flushId: string): Promise<FlushResult> {
   } finally {
     clearTimeout(deadline);
   }
+}
+
+/** Names the missing anchors, since that is what the user has to add. */
+export function unroutableError(
+  targetPath: string,
+  claimed: PendingLink[],
+  unroutableIds: string[],
+): string {
+  const ids = new Set(unroutableIds);
+  const anchors = [
+    ...new Set(claimed.filter((l) => ids.has(l.id)).map((l) => anchorForCategory(l.category))),
+  ].sort();
+  const n = ids.size;
+  return (
+    `${n} buffered link${n === 1 ? '' : 's'} could not be placed: ${targetPath} has no section ` +
+    `with anchor ${anchors.map((a) => `"${a}"`).join(', ')}. Add the heading ` +
+    `(e.g. \`## Title<a name="${anchors[0]}"></a>\` or \`## Title {#${anchors[0]}}\`), ` +
+    `or re-categorise the links.`
+  );
 }
 
 function message(err: unknown): string {

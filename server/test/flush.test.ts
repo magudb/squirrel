@@ -215,10 +215,67 @@ describe('runFlush', () => {
 
     const flushed = await runFlush();
 
-    expect(flushed).toMatchObject({ ok: true, reason: 'nothing-new', committed: 0, unroutable: 1 });
+    // A failure, not "nothing-new": a draft missing its sections once held 55
+    // links back for three weeks while every flush reported success.
+    expect(flushed).toMatchObject({ ok: false, reason: 'unroutable', committed: 0, unroutable: 1 });
+    expect(flushed.error).toContain('"devops"');
+    expect(flushed.error).toContain(DRAFT_PATH);
+    expect(gh.commitChanges).not.toHaveBeenCalled();
     expect(store.returnToPending).toHaveBeenCalledWith(flushed.flushId, ['lnk_ops']);
     // Never discarded — the link has not been written anywhere.
     expect(store.discardClaim).toHaveBeenCalledWith(flushed.flushId, []);
+    // Recorded, so /api/status — and the popup — show the error.
+    expect(store.setLastFlush).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'unroutable', error: flushed.error }),
+    );
+  });
+
+  it('still succeeds when some links route and some do not', async () => {
+    store.claimPending.mockResolvedValue([
+      link({ id: 'lnk_a' }),
+      link({ id: 'lnk_ops', category: 'devops', url: 'https://ops.example.com/x' }),
+    ]);
+
+    const flushed = await runFlush();
+
+    expect(flushed).toMatchObject({ ok: true, reason: 'ok', committed: 1, unroutable: 1 });
+    expect(store.returnToPending).toHaveBeenCalledWith(flushed.flushId, ['lnk_ops']);
+  });
+
+  it('routes into a hand-written draft that uses kramdown {#id} headings', async () => {
+    gh.readFile.mockResolvedValue(
+      draftBlob(
+        [
+          '---',
+          'layout: post',
+          'title: "Q4 2026 Tech Links"',
+          '---',
+          '',
+          '## My favorites {#favorites}',
+          '',
+          '',
+          '',
+          '## AI, LLMs & Machine Learning {#ai}',
+          '',
+          '',
+          '',
+          '## DevOps, Observability & Security {#devops}',
+          '',
+        ].join('\n'),
+      ),
+    );
+    store.claimPending.mockResolvedValue([
+      link({ id: 'lnk_a' }),
+      link({ id: 'lnk_ops', category: 'devops', url: 'https://ops.example.com/x' }),
+    ]);
+
+    const flushed = await runFlush();
+
+    expect(flushed).toMatchObject({ ok: true, reason: 'ok', committed: 2, unroutable: 0 });
+    const body = writtenContent(DRAFT_PATH);
+    expect(body.indexOf('new.example.com')).toBeGreaterThan(body.indexOf('{#ai}'));
+    expect(body.indexOf('new.example.com')).toBeLessThan(body.indexOf('{#devops}'));
+    expect(body.indexOf('ops.example.com')).toBeGreaterThan(body.indexOf('{#devops}'));
   });
 
   it('re-reads the draft after a 422 and lands the link exactly once', async () => {

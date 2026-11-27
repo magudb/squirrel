@@ -188,6 +188,39 @@ describe('parseSections', () => {
     }
   });
 
+  it('reads kramdown header ids as anchors, in both the bare and IAL forms', () => {
+    const doc = [
+      '## My favorites {#favorites}',
+      '## Agile, Leadership and Product {: #agile}',
+      '## Architecture{#development}  ',
+      '## DevOps {#devops} ##',
+      '## AI {: #ai .wide}',
+      '',
+    ].join('\n');
+    const { sections } = parseSections(doc);
+    expect(sections.map((s) => s.anchor)).toEqual(['favorites', 'agile', 'development', 'devops', 'ai']);
+    expect(sections.map((s) => s.title)).toEqual([
+      'My favorites',
+      'Agile, Leadership and Product',
+      'Architecture',
+      'DevOps',
+      'AI',
+    ]);
+    for (const anchor of ['favorites', 'agile', 'development', 'devops', 'ai']) {
+      assertOnlyInsertion(doc, insertLink(doc, anchor, NEW_BULLET), NEW_BULLET);
+    }
+  });
+
+  it('does not read a mid-line {#id} as an anchor, since kramdown renders it as text', () => {
+    const { sections } = parseSections('## Using {#id} in headings\n');
+    expect(sections[0].anchor).toBeNull();
+  });
+
+  it('prefers the html anchor when a heading carries both', () => {
+    const { sections } = parseSections('## Tools<a name="tools"></a> {#other}\n');
+    expect(sections[0].anchor).toBe('tools');
+  });
+
   it('preserves a heading with a trailing space byte-for-byte', () => {
     const doc = [
       '## Agile, Leadership and Product<a name="agile"></a> ',

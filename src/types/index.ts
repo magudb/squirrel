@@ -80,7 +80,14 @@ export interface TargetDraft {
   setAt: number;
 }
 
-export type FlushReason = 'ok' | 'empty' | 'locked' | 'no-target' | 'nothing-new' | 'error';
+export type FlushReason =
+  | 'ok'
+  | 'empty'
+  | 'locked'
+  | 'no-target'
+  | 'nothing-new'
+  | 'unroutable'
+  | 'error';
 
 export interface FlushResult {
   ok: boolean;

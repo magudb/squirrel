@@ -23,6 +23,20 @@ const HEADING_RE = /^(#{1,6})[ \t]*(.*?)[ \t]*$/;
  *  carries prose after the anchor. The anchor id is the only stable handle. */
 const ANCHOR_RE = /<a\s+[^>]*\bname\s*=\s*(["'])([^"']+)\1[^>]*>/i;
 
+/** kramdown's own header id, `## Title {#id}` or the IAL form `{: #id}`, which
+ *  a hand-written draft uses as readily as the corpus's `<a name>`. Only valid
+ *  at the end of the heading (an optional closing `#` run aside) — kramdown
+ *  renders a mid-line `{#id}` as literal text, so it is no anchor at all.
+ *  Missing this once left a whole draft unroutable for three weeks. */
+const KRAMDOWN_ID_RE = /[ \t]*\{:?[ \t]*#([A-Za-z][\w-]*)[^{}]*\}(?=[ \t]*(?:#+[ \t]*)?$)/;
+
+function headingAnchor(text: string): string | null {
+  const html = ANCHOR_RE.exec(text);
+  if (html) return html[2];
+  const kramdown = KRAMDOWN_ID_RE.exec(text);
+  return kramdown ? kramdown[1] : null;
+}
+
 /** `- [x]` misses a real corpus bullet that opens with prose, and misses the
  *  historic `* ` marker outright; both make an insert land one line too early. */
 const LIST_ITEM_RE = /^[ \t]{0,3}[-*+][ \t]+/;
@@ -136,12 +150,11 @@ export function parseSections(body: string): { lines: string[]; sections: Sectio
     if (fence) return;
     const h = HEADING_RE.exec(line);
     if (!h) return;
-    const a = ANCHOR_RE.exec(h[2]);
     heads.push({
       headingLine: i,
       level: h[1].length,
-      anchor: a ? a[2] : null,
-      title: h[2].replace(ANCHOR_RE, '').replace(/\s*#+\s*$/, '').trim(),
+      anchor: headingAnchor(h[2]),
+      title: h[2].replace(ANCHOR_RE, '').replace(KRAMDOWN_ID_RE, '').replace(/\s*#+\s*$/, '').trim(),
     });
   });
 
